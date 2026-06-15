@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="description" content="Analyze, rate and generate secure passwords with real-time entropy calculation and bcrypt-backed storage."/>
+  <title>🔐 Password Strength Analyzer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
+  <style>
+    /* ═══════════════════════════════════════════════════════════
+       DESIGN TOKENS
+    ═══════════════════════════════════════════════════════════ */
+    :root {
+      --bg:           #070B14;
+      --surface:      #0D1321;
+      --card:         #111827;
+      --card-border:  #1E2D45;
+      --accent:       #6366F1;
+      --accent2:      #8B5CF6;
+      --accent-glow:  rgba(99,102,241,0.25);
+      --text:         #F1F5F9;
+      --text-muted:   #64748B;
+      --text-sub:     #94A3B8;
+      --weak:         #EF4444;
+      --medium:       #F59E0B;
+      --strong:       #10B981;
+      --weak-bg:      rgba(239,68,68,0.12);
+      --medium-bg:    rgba(245,158,11,0.12);
+      --strong-bg:    rgba(16,185,129,0.12);
+      --border:       #1E293B;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       ANIMATED BACKGROUND MESH
+    ═══════════════════════════════════════════════════════════ */
+    .bg-mesh {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background:
+        radial-gradient(ellipse 80% 60% at 20% 10%, rgba(99,102,241,0.08) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 50% at 80% 80%, rgba(139,92,246,0.07) 0%, transparent 60%),
+        radial-gradient(ellipse 40% 40% at 50% 50%, rgba(16,185,129,0.03) 0%, transparent 70%);
+    }
+
+    /* Floating orbs */
+    .orb {
+      position: fixed; border-radius: 50%; filter: blur(80px); pointer-events: none; z-index: 0;
+      animation: floatOrb 12s ease-in-out infinite alternate;
+    }
+    .orb1 { width:400px; height:400px; background: rgba(99,102,241,0.06); top:-100px; left:-100px; animation-delay: 0s; }
+    .orb2 { width:300px; height:300px; background: rgba(139,92,246,0.05); bottom:-80px; right:-80px; animation-delay: 4s; }
+    .orb3 { width:200px; height:200px; background: rgba(16,185,129,0.04); top:50%; left:60%; animation-delay: 8s; }
+    @keyframes floatOrb {
+      from { transform: translate(0,0) scale(1); }
+      to   { transform: translate(30px,20px) scale(1.1); }
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       LAYOUT
+    ═══════════════════════════════════════════════════════════ */
+    .page { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: 0 24px 60px; }
+
+    /* ═══════════════════════════════════════════════════════════
+       HEADER
+    ═══════════════════════════════════════════════════════════ */
+    header {
+      text-align: center;
+      padding: 60px 20px 48px;
+    }
+    .header-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: rgba(99,102,241,0.1);
+      border: 1px solid rgba(99,102,241,0.25);
+      border-radius: 100px;
+      padding: 6px 16px;
+      font-size: 12px; font-weight: 600; letter-spacing: 1.2px;
+      color: var(--accent);
+      text-transform: uppercase;
+      margin-bottom: 24px;
+      animation: fadeDown 0.6s ease both;
+    }
+    h1 {
+      font-size: clamp(2rem, 5vw, 3.4rem);
+      font-weight: 800;
+      line-height: 1.15;
+      background: linear-gradient(135deg, #F1F5F9 0%, #6366F1 50%, #8B5CF6 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 16px;
+      animation: fadeDown 0.7s 0.1s ease both;
+    }
+    .header-sub {
+      font-size: 1.05rem; color: var(--text-sub); max-width: 500px; margin: 0 auto;
+      animation: fadeDown 0.7s 0.2s ease both;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       STATS BAR
+    ═══════════════════════════════════════════════════════════ */
+    .stats-bar {
+      display: flex; justify-content: center; gap: 32px;
+      margin: 0 auto 48px; padding: 16px 32px;
+      background: var(--surface);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      width: fit-content;
+      animation: fadeDown 0.7s 0.3s ease both;
+    }
+    .stat-item { text-align: center; }
+    .stat-num { font-size: 1.5rem; font-weight: 700; color: var(--accent); font-family: 'JetBrains Mono', monospace; }
+    .stat-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.8px; margin-top: 2px; }
+
+    /* ═══════════════════════════════════════════════════════════
+       MAIN GRID
+    ═══════════════════════════════════════════════════════════ */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      gap: 24px;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       CARDS
+    ═══════════════════════════════════════════════════════════ */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 20px;
+      padding: 28px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.3s;
+      animation: fadeUp 0.6s ease both;
+    }
+    .card::before {
+      content: '';
+      position: absolute; top: 0; left: 0; right: 0; height: 2px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      opacity: 0.7;
+    }
+    .card:hover { border-color: rgba(99,102,241,0.3); }
+
+    .card-title {
+      font-size: 11px; font-weight: 700; letter-spacing: 1.4px;
+      text-transform: uppercase; color: var(--text-muted);
+      margin-bottom: 20px; display: flex; align-items: center; gap: 8px;
+    }
+    .card-title-dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       PASSWORD INPUT
+    ═══════════════════════════════════════════════════════════ */
+    .input-wrapper {
+      position: relative; display: flex; align-items: center;
+      background: var(--surface);
+      border: 1.5px solid var(--card-border);
+      border-radius: 14px;
+      transition: border-color 0.25s, box-shadow 0.25s;
+      margin-bottom: 12px;
+    }
+    .input-wrapper:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px var(--accent-glow);
+    }
+    #passwordInput {
+      flex: 1;
+      background: transparent;
+      border: none; outline: none;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.1rem;
+      color: var(--text);
+      padding: 16px 18px;
+      caret-color: var(--accent);
+    }
+    #passwordInput::placeholder { color: var(--text-muted); }
+    .eye-btn {
+      background: none; border: none; cursor: pointer;
+      padding: 12px 16px; color: var(--text-muted);
+      font-size: 1.1rem; transition: color 0.2s;
+      flex-shrink: 0;
+    }
+    .eye-btn:hover, .eye-btn.active { color: var(--accent); }
+
+    .entropy-row {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; color: var(--text-muted); margin-bottom: 24px;
+      padding: 0 4px;
+    }
+    .entropy-val { font-family: 'JetBrains Mono', monospace; color: var(--text-sub); font-size: 12px; }
+
+    /* ═══════════════════════════════════════════════════════════
+       STRENGTH METER
+    ═══════════════════════════════════════════════════════════ */
+    .strength-label-row {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 10px;
+    }
+    .strength-text { font-size: 13px; color: var(--text-sub); font-weight: 500; }
+    .strength-badge {
+      font-size: 11px; font-weight: 700; letter-spacing: 0.8px;
+      padding: 4px 12px; border-radius: 100px;
+      transition: all 0.4s;
+      text-transform: uppercase;
+    }
+    .strength-badge.weak   { background: var(--weak-bg);   color: var(--weak);   }
+    .strength-badge.medium { background: var(--medium-bg); color: var(--medium); }
+    .strength-badge.strong { background: var(--strong-bg); color: var(--strong); }
+    .strength-badge.empty  { background: rgba(255,255,255,0.05); color: var(--text-muted); }
+
+    .bar-track {
+      height: 8px; background: rgba(255,255,255,0.06);
+      border-radius: 100px; overflow: hidden; margin-bottom: 16px;
+    }
+    .bar-fill {
+      height: 100%; width: 0; border-radius: 100px;
+      transition: width 0.6s cubic-bezier(0.4,0,0.2,1), background 0.4s;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+    }
+
+    /* Score dots */
+    .dots-row { display: flex; gap: 8px; margin-bottom: 24px; }
+    .dot {
+      flex: 1; height: 4px; border-radius: 100px;
+      background: rgba(255,255,255,0.07);
+      transition: background 0.4s;
+    }
+    .dot.active-weak   { background: var(--weak);   }
+    .dot.active-medium { background: var(--medium); }
+    .dot.active-strong { background: var(--strong); }
+
+    /* ═══════════════════════════════════════════════════════════
+       CRITERIA GRID
+    ═══════════════════════════════════════════════════════════ */
+    .criteria-grid {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 10px; margin-bottom: 24px;
+    }
+    .criterion {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--card-border);
+      border-radius: 10px; padding: 10px 14px;
+      transition: border-color 0.3s;
+    }
+    .criterion.pass { border-color: rgba(16,185,129,0.3); }
+    .criterion.fail { border-color: rgba(239,68,68,0.2); }
+    .criterion-icon {
+      width: 22px; height: 22px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 700; flex-shrink: 0;
+      transition: all 0.3s;
+    }
+    .criterion-icon.pass { background: rgba(16,185,129,0.15); color: var(--strong); }
+    .criterion-icon.fail { background: rgba(239,68,68,0.12);  color: var(--weak);   }
+    .criterion-icon.idle { background: rgba(255,255,255,0.05); color: var(--text-muted); }
+    .criterion-label { font-size: 12px; color: var(--text-sub); font-weight: 500; }
+
+    /* ═══════════════════════════════════════════════════════════
+       BUTTONS
+    ═══════════════════════════════════════════════════════════ */
+    .btn-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      gap: 8px; border: none; border-radius: 12px;
+      font-family: 'Inter', sans-serif; font-size: 14px; font-weight: 600;
+      cursor: pointer; transition: all 0.25s; padding: 13px 22px;
+      white-space: nowrap;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff; flex: 1;
+      box-shadow: 0 4px 20px rgba(99,102,241,0.3);
+    }
+    .btn-primary:hover { box-shadow: 0 6px 28px rgba(99,102,241,0.45); transform: translateY(-1px); }
+    .btn-secondary {
+      background: rgba(16,185,129,0.12); color: var(--strong);
+      border: 1px solid rgba(16,185,129,0.25); flex: 1;
+    }
+    .btn-secondary:hover { background: rgba(16,185,129,0.2); transform: translateY(-1px); }
+    .btn-ghost {
+      background: var(--surface); color: var(--text-sub);
+      border: 1px solid var(--card-border); flex: 1;
+    }
+    .btn-ghost:hover { border-color: var(--accent); color: var(--text); }
+    .btn-save {
+      background: rgba(99,102,241,0.1); color: var(--accent);
+      border: 1px solid rgba(99,102,241,0.2); width: 100%; margin-top: 12px;
+    }
+    .btn-save:hover { background: rgba(99,102,241,0.2); }
+    .btn-save:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* ═══════════════════════════════════════════════════════════
+       ANALYSIS REPORT (right panel)
+    ═══════════════════════════════════════════════════════════ */
+    .report-placeholder {
+      text-align: center; padding: 40px 20px; color: var(--text-muted);
+    }
+    .report-placeholder .placeholder-icon { font-size: 3rem; margin-bottom: 12px; }
+    .report-placeholder p { font-size: 13px; line-height: 1.6; }
+
+    .report-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .report-table tr { border-bottom: 1px solid rgba(255,255,255,0.04); }
+    .report-table tr:last-child { border-bottom: none; }
+    .report-table td { padding: 9px 4px; }
+    .report-table td:first-child { color: var(--text-muted); width: 42%; font-weight: 500; }
+    .report-table td:last-child  { color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+    .report-sep {
+      height: 1px; background: var(--card-border); margin: 12px 0;
+    }
+    .tag { display: inline-block; padding: 2px 10px; border-radius: 100px; font-size: 11px; font-weight: 700; }
+    .tag.weak   { background: var(--weak-bg);   color: var(--weak);   }
+    .tag.medium { background: var(--medium-bg); color: var(--medium); }
+    .tag.strong { background: var(--strong-bg); color: var(--strong); }
+    .tag.yes    { background: rgba(16,185,129,0.1);  color: var(--strong); }
+    .tag.no     { background: rgba(239,68,68,0.1);   color: var(--weak);   }
+    .tag.warn   { background: rgba(245,158,11,0.1);  color: var(--medium); }
+
+    .report-section-title {
+      font-size: 10px; font-weight: 700; letter-spacing: 1.2px;
+      text-transform: uppercase; color: var(--accent); margin: 16px 0 8px;
+    }
+
+    /* Suggestions */
+    .suggestions { margin-top: 16px; }
+    .suggestion-item {
+      display: flex; align-items: flex-start; gap: 10px;
+      background: rgba(96,165,250,0.05);
+      border: 1px solid rgba(96,165,250,0.12);
+      border-radius: 8px; padding: 9px 12px; margin-bottom: 6px;
+      font-size: 12px; color: var(--text-sub); line-height: 1.5;
+    }
+    .suggestion-arrow { color: #60A5FA; flex-shrink: 0; margin-top: 1px; }
+
+    /* Reuse warning */
+    .reuse-warning {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--weak-bg);
+      border: 1px solid rgba(239,68,68,0.2);
+      border-radius: 10px; padding: 12px 14px; margin-top: 12px;
+      font-size: 13px; color: var(--weak); font-weight: 500;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       GENERATOR CARD
+    ═══════════════════════════════════════════════════════════ */
+    .gen-options {
+      display: flex; gap: 10px; margin-bottom: 16px;
+    }
+    .gen-opt-btn {
+      flex: 1; padding: 10px; border-radius: 10px;
+      font-size: 12px; font-weight: 600; cursor: pointer;
+      border: 1px solid var(--card-border);
+      background: var(--surface); color: var(--text-sub);
+      transition: all 0.2s;
+    }
+    .gen-opt-btn.active {
+      border-color: var(--accent); background: rgba(99,102,241,0.1); color: var(--accent);
+    }
+    .gen-opt-btn:hover { border-color: rgba(99,102,241,0.4); }
+
+    .length-slider-row {
+      display: flex; align-items: center; gap: 14px; margin-bottom: 16px;
+    }
+    .length-slider-row label { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+    #lengthSlider {
+      flex: 1;
+      -webkit-appearance: none; appearance: none;
+      height: 5px; border-radius: 100px;
+      background: linear-gradient(90deg, var(--accent) 0%, var(--card-border) 0%);
+      outline: none; cursor: pointer;
+    }
+    #lengthSlider::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      cursor: pointer; box-shadow: 0 0 0 3px rgba(99,102,241,0.25);
+    }
+    .length-val {
+      font-family: 'JetBrains Mono', monospace; font-size: 13px;
+      color: var(--accent); min-width: 26px; text-align: right; font-weight: 600;
+    }
+
+    .gen-result {
+      background: var(--surface);
+      border: 1px solid var(--card-border);
+      border-radius: 10px; padding: 14px 16px;
+      margin-bottom: 12px; position: relative;
+      min-height: 52px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    #generatedPw {
+      font-family: 'JetBrains Mono', monospace; font-size: 13px;
+      color: var(--text); word-break: break-all; flex: 1;
+    }
+    .copy-wrap { flex-shrink: 0; }
+    .copy-btn {
+      background: none; border: none; cursor: pointer;
+      color: var(--text-muted); font-size: 1rem; padding: 4px 6px;
+      border-radius: 6px; transition: color 0.2s, background 0.2s;
+    }
+    .copy-btn:hover { color: var(--accent); background: rgba(99,102,241,0.1); }
+    .copy-btn.copied { color: var(--strong); }
+
+    /* ═══════════════════════════════════════════════════════════
+       TIPS CARD
+    ═══════════════════════════════════════════════════════════ */
+    .tip-item {
+      display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px;
+    }
+    .tip-num {
+      width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
+      background: rgba(99,102,241,0.12); border: 1px solid rgba(99,102,241,0.2);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px; font-weight: 700; color: var(--accent);
+    }
+    .tip-text { font-size: 13px; color: var(--text-sub); line-height: 1.55; margin-top: 1px; }
+
+    /* ═══════════════════════════════════════════════════════════
+       TOAST NOTIFICATIONS
+    ═══════════════════════════════════════════════════════════ */
+    .toast-container {
+      position: fixed; bottom: 28px; right: 28px; z-index: 9999;
+      display: flex; flex-direction: column; gap: 10px; pointer-events: none;
+    }
+    .toast {
+      display: flex; align-items: center; gap: 12px;
+      background: var(--card); border: 1px solid var(--card-border);
+      border-radius: 12px; padding: 14px 18px;
+      font-size: 13px; font-weight: 500; min-width: 260px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+      animation: slideUp 0.35s ease;
+      pointer-events: auto;
+      transition: opacity 0.3s;
+    }
+    .toast.success { border-color: rgba(16,185,129,0.3); color: var(--strong); }
+    .toast.error   { border-color: rgba(239,68,68,0.3); color: var(--weak); }
+    .toast.info    { border-color: rgba(99,102,241,0.3); color: var(--accent); }
+    @keyframes slideUp { from { opacity:0; transform: translateY(20px); } to { opacity:1; transform: translateY(0); } }
+
+    /* ═══════════════════════════════════════════════════════════
+       SPINNER
+    ═══════════════════════════════════════════════════════════ */
+    .spinner {
+      width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.2);
+      border-top-color: #fff; border-radius: 50%;
+      animation: spin 0.7s linear infinite; display: none;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ═══════════════════════════════════════════════════════════
+       UTILITIES / ANIMATIONS
+    ═══════════════════════════════════════════════════════════ */
+    @keyframes fadeDown {
+      from { opacity:0; transform: translateY(-16px); }
+      to   { opacity:1; transform: translateY(0); }
+    }
+    @keyframes fadeUp {
+      from { opacity:0; transform: translateY(20px); }
+      to   { opacity:1; transform: translateY(0); }
+    }
+
+    .left-col > .card:nth-child(1) { animation-delay: 0.1s; }
+    .left-col > .card:nth-child(2) { animation-delay: 0.2s; }
+    .right-col > .card:nth-child(1) { animation-delay: 0.15s; }
+    .right-col > .card:nth-child(2) { animation-delay: 0.25s; }
+    .right-col > .card:nth-child(3) { animation-delay: 0.35s; }
+
+    .left-col  { display: flex; flex-direction: column; gap: 24px; }
+    .right-col { display: flex; flex-direction: column; gap: 24px; }
+
+    /* Pulse ring on strong */
+    @keyframes pulseRing {
+      0%   { box-shadow: 0 0 0 0 rgba(16,185,129,0.4); }
+      70%  { box-shadow: 0 0 0 8px rgba(16,185,129,0); }
+      100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); }
+    }
+    .pulse-ring { animation: pulseRing 1.2s infinite; }
+  </style>
+</head>
+<body>
+  <!-- Background decoration -->
+  <div class="bg-mesh"></div>
+  <div class="orb orb1"></div>
+  <div class="orb orb2"></div>
+  <div class="orb orb3"></div>
+
+  <!-- Toast container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <div class="page">
+    <!-- ══ HEADER ══ -->
+    <header>
+      <div class="header-badge">🔐 Security Tool</div>
+      <h1>Password Strength Analyzer</h1>
+      <p class="header-sub">Analyze entropy, generate secure passwords &amp; protect against reuse — all in your browser.</p>
+    </header>
+
+    <!-- ══ STATS BAR ══ -->
+    <div class="stats-bar">
+      <div class="stat-item">
+        <div class="stat-num" id="statEntropy">—</div>
+        <div class="stat-label">Entropy (bits)</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-num" id="statScore">—</div>
+        <div class="stat-label">Score / 5</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-num" id="statCrack">—</div>
+        <div class="stat-label">Crack Time Est.</div>
+      </div>
+    </div>
+
+    <!-- ══ MAIN GRID ══ -->
+    <div class="main-grid">
+
+      <!-- ── LEFT COLUMN ── -->
+      <div class="left-col">
+
+        <!-- Password Input Card -->
+        <div class="card">
+          <div class="card-title"><span class="card-title-dot"></span> Analyze Your Password</div>
+
+          <div class="input-wrapper">
+            <input
+              type="password"
+              id="passwordInput"
+              placeholder="Enter your password…"
+              autocomplete="new-password"
+              spellcheck="false"
+            />
+            <button class="eye-btn" id="eyeBtn" title="Toggle visibility" aria-label="Toggle password visibility">👁</button>
+          </div>
+
+          <div class="entropy-row">
+            <span id="entropyDisplay">Entropy: — bits</span>
+            <span class="entropy-val" id="charsetDisplay">Charset: —</span>
+          </div>
+
+          <!-- Strength badge + bar -->
+          <div class="strength-label-row">
+            <span class="strength-text">Password Strength</span>
+            <span class="strength-badge empty" id="strengthBadge">——</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" id="barFill"></div></div>
+
+          <!-- Score dots -->
+          <div class="dots-row">
+            <div class="dot" id="dot0"></div>
+            <div class="dot" id="dot1"></div>
+            <div class="dot" id="dot2"></div>
+            <div class="dot" id="dot3"></div>
+            <div class="dot" id="dot4"></div>
+          </div>
+
+          <!-- Criteria grid -->
+          <div class="criteria-grid">
+            <div class="criterion idle" id="c-length">
+              <div class="criterion-icon idle" id="ci-length">○</div>
+              <div class="criterion-label">Length ≥ 8</div>
+            </div>
+            <div class="criterion idle" id="c-upper">
+              <div class="criterion-icon idle" id="ci-upper">○</div>
+              <div class="criterion-label">Uppercase A-Z</div>
+            </div>
+            <div class="criterion idle" id="c-lower">
+              <div class="criterion-icon idle" id="ci-lower">○</div>
+              <div class="criterion-label">Lowercase a-z</div>
+            </div>
+            <div class="criterion idle" id="c-digit">
+              <div class="criterion-icon idle" id="ci-digit">○</div>
+              <div class="criterion-label">Numbers 0-9</div>
+            </div>
+            <div class="criterion idle" id="c-special" style="grid-column: 1 / -1;">
+              <div class="criterion-icon idle" id="ci-special">○</div>
+              <div class="criterion-label">Special chars (!@#…)</div>
+            </div>
+          </div>
+
+          <!-- Action buttons -->
+          <div class="btn-row">
+            <button class="btn btn-primary" id="analyzeBtn" onclick="runAnalyze()">
+              <div class="spinner" id="analyzeSpinner"></div>
+              <span id="analyzeBtnText">🔍 Analyze</span>
+            </button>
+            <button class="btn btn-secondary" onclick="runGenerate()">
+              ⚡ Generate
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ── RIGHT COLUMN ── -->
+      <div class="right-col">
+
+        <!-- Analysis Report Card -->
+        <div class="card">
+          <div class="card-title"><span class="card-title-dot"></span> Analysis Report</div>
+          <div id="reportContent">
+            <div class="report-placeholder">
+              <div class="placeholder-icon">🛡️</div>
+              <p>Enter a password and click <strong>Analyze</strong> to see the full security report.</p>
+            </div>
+          </div>
+          <button class="btn btn-save" id="saveBtn" onclick="savePassword()" disabled>
+            💾 Save Password Hash to DB
+          </button>
+        </div>
+
+        <!-- Password Generator Card -->
+        <div class="card">
+          <div class="card-title"><span class="card-title-dot"></span> Password Generator</div>
+
+          <div class="gen-options">
+            <button class="gen-opt-btn active" id="modeRandom" onclick="setMode('random')">🎲 Random</button>
+            <button class="gen-opt-btn" id="modePassphrase" onclick="setMode('passphrase')">📝 Passphrase</button>
+          </div>
+
+          <div class="length-slider-row" id="sliderRow">
+            <label for="lengthSlider">Length</label>
+            <input type="range" id="lengthSlider" min="8" max="32" value="16"
+                   oninput="updateSlider(this.value)"/>
+            <span class="length-val" id="lengthVal">16</span>
+          </div>
+
+          <div class="gen-result">
+            <span id="generatedPw" style="color: var(--text-muted); font-style: italic;">Click Generate to create a password…</span>
+            <div class="copy-wrap">
+              <button class="copy-btn" id="copyBtn" onclick="copyPassword()" title="Copy to clipboard">📋</button>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn btn-primary" onclick="runGenerate()">⚡ Generate Password</button>
+            <button class="btn btn-ghost" onclick="useGenerated()">↗ Use This</button>
+          </div>
+        </div>
+
+        <!-- Security Tips Card -->
+        <div class="card">
+          <div class="card-title"><span class="card-title-dot"></span> 💡 Security Tips</div>
+          <div class="tip-item">
+            <div class="tip-num">1</div>
+            <div class="tip-text">Use <strong>12+ characters</strong> — longer passwords are exponentially harder to crack.</div>
+          </div>
+          <div class="tip-item">
+            <div class="tip-num">2</div>
+            <div class="tip-text">Mix <strong>uppercase, lowercase, digits &amp; symbols</strong> to maximize entropy.</div>
+          </div>
+          <div class="tip-item">
+            <div class="tip-num">3</div>
+            <div class="tip-text">Never <strong>reuse passwords</strong> across different websites or accounts.</div>
+          </div>
+          <div class="tip-item">
+            <div class="tip-num">4</div>
+            <div class="tip-text">Enable <strong>two-factor authentication (2FA)</strong> wherever possible.</div>
+          </div>
+          <div class="tip-item" style="margin-bottom:0">
+            <div class="tip-num">5</div>
+            <div class="tip-text">Use a trusted <strong>password manager</strong> like Bitwarden for safe storage.</div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ═══════════════════════════════════════════════════════════
+       STATE
+    ═══════════════════════════════════════════════════════════ */
+    let currentPassword = '';
+    let generatedPassword = '';
+    let genMode = 'random';
+    let lastAnalysisResult = null;
+
+    /* ═══════════════════════════════════════════════════════════
+       REALTIME — analyze on every keystroke
+    ═══════════════════════════════════════════════════════════ */
+    const input = document.getElementById('passwordInput');
+    input.addEventListener('input', debounce(realtimeAnalyze, 200));
+
+    async function realtimeAnalyze() {
+      const pw = input.value;
+      if (!pw) { resetUI(); return; }
+      try {
+        const res = await fetch('/api/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: pw })
+        });
+        const data = await res.json();
+        if (!data.error) {
+          updateLiveUI(data);
+          lastAnalysisResult = data;
+        }
+      } catch(e) { /* ignore mid-type errors */ }
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       ANALYZE BUTTON
+    ═══════════════════════════════════════════════════════════ */
+    async function runAnalyze() {
+      const pw = input.value.trim();
+      if (!pw) { showToast('⚠️ Please enter a password first.', 'error'); return; }
+
+      setAnalyzeLoading(true);
+      try {
+        const res = await fetch('/api/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: pw })
+        });
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+
+        currentPassword = pw;
+        lastAnalysisResult = data;
+        updateLiveUI(data);
+        renderReport(data, pw);
+
+        const saveBtn = document.getElementById('saveBtn');
+        saveBtn.disabled = data.reused;
+
+        if (data.reused) {
+          showToast('⚠️ This password was already saved — choose a new one!', 'error');
+        }
+      } catch(e) {
+        showToast('❌ Analysis failed: ' + e.message, 'error');
+      } finally {
+        setAnalyzeLoading(false);
+      }
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       UPDATE LIVE UI (bar, dots, criteria)
+    ═══════════════════════════════════════════════════════════ */
+    function updateLiveUI(data) {
+      // Stats bar
+      document.getElementById('statEntropy').textContent = data.entropy;
+      document.getElementById('statScore').textContent = data.score;
+      document.getElementById('statCrack').textContent = shortCrack(data.crack_time);
+
+      // Entropy display
+      document.getElementById('entropyDisplay').textContent = `Entropy: ${data.entropy} bits`;
+      document.getElementById('charsetDisplay').textContent = `Charset: ${data.charset_size} chars`;
+
+      // Strength badge
+      const badge = document.getElementById('strengthBadge');
+      const strengthMap = { Weak: {cls: 'weak', label: '🔴 WEAK'}, Medium: {cls: 'medium', label: '🟡 MEDIUM'}, Strong: {cls: 'strong', label: '🟢 STRONG'} };
+      const s = strengthMap[data.strength] || {cls: 'empty', label: '——'};
+      badge.className = 'strength-badge ' + s.cls;
+      badge.textContent = s.label;
+
+      // Bar fill
+      const fillPct = { Weak: 28, Medium: 62, Strong: 100 }[data.strength] || 0;
+      const fillColor = { Weak: '#EF4444', Medium: '#F59E0B', Strong: '#10B981' }[data.strength] || '#6366F1';
+      const bar = document.getElementById('barFill');
+      bar.style.width = fillPct + '%';
+      bar.style.background = data.strength === 'Strong'
+        ? 'linear-gradient(90deg, #059669, #10B981)'
+        : data.strength === 'Medium'
+        ? 'linear-gradient(90deg, #D97706, #F59E0B)'
+        : 'linear-gradient(90deg, #B91C1C, #EF4444)';
+
+      // Score dots
+      const score = data.score;
+      const dotClass = { Weak: 'active-weak', Medium: 'active-medium', Strong: 'active-strong' }[data.strength];
+      for (let i = 0; i < 5; i++) {
+        const dot = document.getElementById('dot' + i);
+        dot.className = 'dot' + (i < score ? ' ' + dotClass : '');
+      }
+
+      // Criteria
+      setCriterion('length',  data.length >= 8);
+      setCriterion('upper',   data.has_uppercase);
+      setCriterion('lower',   data.has_lowercase);
+      setCriterion('digit',   data.has_digit);
+      setCriterion('special', data.has_special);
+
+      updateSliderTrack();
+    }
+
+    function setCriterion(key, passed) {
+      const card = document.getElementById('c-' + key);
+      const icon = document.getElementById('ci-' + key);
+      card.className = 'criterion ' + (passed ? 'pass' : 'fail');
+      icon.className = 'criterion-icon ' + (passed ? 'pass' : 'fail');
+      icon.textContent = passed ? '✓' : '✗';
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       RENDER FULL REPORT
+    ═══════════════════════════════════════════════════════════ */
+    function renderReport(data, pw) {
+      const masked = pw.length > 2
+        ? pw[0] + '●'.repeat(pw.length - 2) + pw[pw.length - 1]
+        : '●●●';
+
+      const check = (b) => b
+        ? `<span class="tag yes">✓ Yes</span>`
+        : `<span class="tag no">✗ No</span>`;
+
+      const blacklisted = data.is_blacklisted
+        ? `<span class="tag warn">⚠ Blacklisted</span>`
+        : `<span class="tag yes">✓ No</span>`;
+
+      const strengthTag = {
+        Weak: '<span class="tag weak">WEAK</span>',
+        Medium: '<span class="tag medium">MEDIUM</span>',
+        Strong: '<span class="tag strong">STRONG</span>',
+      }[data.strength] || data.strength;
+
+      let html = `
+        <div class="report-section-title">📋 Password Details</div>
+        <table class="report-table">
+          <tr><td>Password</td><td>${masked}</td></tr>
+          <tr><td>Length</td><td>${data.length} chars</td></tr>
+        </table>
+        <div class="report-sep"></div>
+
+        <div class="report-section-title">✅ Criteria</div>
+        <table class="report-table">
+          <tr><td>Uppercase</td><td>${check(data.has_uppercase)}</td></tr>
+          <tr><td>Lowercase</td><td>${check(data.has_lowercase)}</td></tr>
+          <tr><td>Numbers</td><td>${check(data.has_digit)}</td></tr>
+          <tr><td>Specials</td><td>${check(data.has_special)}</td></tr>
+          <tr><td>Blacklisted</td><td>${blacklisted}</td></tr>
+        </table>
+        <div class="report-sep"></div>
+
+        <div class="report-section-title">📊 Security Metrics</div>
+        <table class="report-table">
+          <tr><td>Charset size</td><td>${data.charset_size} chars</td></tr>
+          <tr><td>Entropy</td><td>${data.entropy} bits</td></tr>
+          <tr><td>Crack time</td><td>${data.crack_time}</td></tr>
+          <tr><td>Score</td><td>${data.score} / 5</td></tr>
+          <tr><td>Strength</td><td>${strengthTag}</td></tr>
+        </table>
+      `;
+
+      if (data.reused) {
+        html += `<div class="reuse-warning">⚠️ This password has been used before — pick a different one!</div>`;
+      }
+
+      if (data.suggestions && data.suggestions.length) {
+        html += `<div class="report-section-title">💡 Suggestions</div><div class="suggestions">`;
+        data.suggestions.forEach(tip => {
+          html += `<div class="suggestion-item"><span class="suggestion-arrow">›</span><span>${escapeHtml(tip)}</span></div>`;
+        });
+        html += `</div>`;
+      }
+
+      document.getElementById('reportContent').innerHTML = html;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       SAVE PASSWORD
+    ═══════════════════════════════════════════════════════════ */
+    async function savePassword() {
+      if (!currentPassword) return;
+      try {
+        const res = await fetch('/api/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: currentPassword })
+        });
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+        showToast('✅ Password hash saved! (' + data.count + ' total in DB)', 'success');
+        document.getElementById('saveBtn').disabled = true;
+      } catch(e) {
+        showToast('❌ ' + e.message, 'error');
+      }
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       GENERATOR
+    ═══════════════════════════════════════════════════════════ */
+    function setMode(mode) {
+      genMode = mode;
+      document.getElementById('modeRandom').className     = 'gen-opt-btn' + (mode==='random' ? ' active' : '');
+      document.getElementById('modePassphrase').className = 'gen-opt-btn' + (mode==='passphrase' ? ' active' : '');
+      document.getElementById('sliderRow').style.display  = mode === 'passphrase' ? 'none' : 'flex';
+    }
+
+    function updateSlider(val) {
+      document.getElementById('lengthVal').textContent = val;
+      updateSliderTrack();
+    }
+
+    function updateSliderTrack() {
+      const slider = document.getElementById('lengthSlider');
+      const pct = ((slider.value - slider.min) / (slider.max - slider.min)) * 100;
+      slider.style.background = `linear-gradient(90deg, var(--accent) ${pct}%, var(--card-border) ${pct}%)`;
+    }
+
+    async function runGenerate() {
+      try {
+        const length = parseInt(document.getElementById('lengthSlider').value);
+        const res = await fetch('/api/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ length, passphrase: genMode === 'passphrase' })
+        });
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+
+        generatedPassword = data.password;
+        document.getElementById('generatedPw').textContent = data.password;
+        document.getElementById('generatedPw').style.color = 'var(--text)';
+        document.getElementById('generatedPw').style.fontStyle = 'normal';
+        document.getElementById('copyBtn').textContent = '📋';
+        document.getElementById('copyBtn').className = 'copy-btn';
+
+        showToast(`⚡ Generated: ${data.strength} | ${data.entropy} bits | ${data.crack_time}`, 'info');
+      } catch(e) {
+        showToast('❌ Generate failed: ' + e.message, 'error');
+      }
+    }
+
+    function useGenerated() {
+      if (!generatedPassword) { showToast('Generate a password first!', 'error'); return; }
+      input.value = generatedPassword;
+      runAnalyze();
+      // Scroll to input
+      input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      input.focus();
+    }
+
+    async function copyPassword() {
+      if (!generatedPassword) return;
+      try {
+        await navigator.clipboard.writeText(generatedPassword);
+        const btn = document.getElementById('copyBtn');
+        btn.textContent = '✅';
+        btn.className = 'copy-btn copied';
+        showToast('📋 Copied to clipboard!', 'success');
+        setTimeout(() => { btn.textContent = '📋'; btn.className = 'copy-btn'; }, 2000);
+      } catch(e) {
+        showToast('Could not copy — try manually.', 'error');
+      }
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       EYE TOGGLE
+    ═══════════════════════════════════════════════════════════ */
+    const eyeBtn = document.getElementById('eyeBtn');
+    eyeBtn.addEventListener('click', () => {
+      const isHidden = input.type === 'password';
+      input.type = isHidden ? 'text' : 'password';
+      eyeBtn.classList.toggle('active', isHidden);
+    });
+
+    /* ═══════════════════════════════════════════════════════════
+       RESET UI
+    ═══════════════════════════════════════════════════════════ */
+    function resetUI() {
+      document.getElementById('statEntropy').textContent = '—';
+      document.getElementById('statScore').textContent = '—';
+      document.getElementById('statCrack').textContent = '—';
+      document.getElementById('entropyDisplay').textContent = 'Entropy: — bits';
+      document.getElementById('charsetDisplay').textContent = 'Charset: —';
+
+      const badge = document.getElementById('strengthBadge');
+      badge.className = 'strength-badge empty';
+      badge.textContent = '——';
+
+      document.getElementById('barFill').style.width = '0%';
+      for (let i = 0; i < 5; i++) document.getElementById('dot' + i).className = 'dot';
+
+      ['length','upper','lower','digit','special'].forEach(k => {
+        document.getElementById('c-' + k).className = 'criterion idle';
+        const ic = document.getElementById('ci-' + k);
+        ic.className = 'criterion-icon idle';
+        ic.textContent = '○';
+      });
+
+      document.getElementById('reportContent').innerHTML = `
+        <div class="report-placeholder">
+          <div class="placeholder-icon">🛡️</div>
+          <p>Enter a password and click <strong>Analyze</strong> to see the full security report.</p>
+        </div>`;
+      document.getElementById('saveBtn').disabled = true;
+      lastAnalysisResult = null;
+      currentPassword = '';
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       HELPERS
+    ═══════════════════════════════════════════════════════════ */
+    function setAnalyzeLoading(on) {
+      document.getElementById('analyzeSpinner').style.display = on ? 'block' : 'none';
+      document.getElementById('analyzeBtnText').textContent = on ? 'Analyzing…' : '🔍 Analyze';
+    }
+
+    function shortCrack(t) {
+      if (!t || t === '—') return '—';
+      if (t.includes('Less')) return '< 1s';
+      if (t.length > 10) return t.split(' ').slice(0, 2).join(' ');
+      return t;
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    function debounce(fn, delay) {
+      let t;
+      return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), delay); };
+    }
+
+    function showToast(msg, type='info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = `toast ${type}`;
+      toast.innerHTML = `<span>${msg}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => { toast.style.opacity = '0'; setTimeout(() => toast.remove(), 400); }, 3500);
+    }
+
+    // Init slider track on load
+    updateSliderTrack();
+  </script>
+</body>
+</html>
